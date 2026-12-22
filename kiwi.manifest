@@ -1,7 +1,7 @@
 # kiwi.manifest — see https://github.com/derlocke-ng/kiwi-updater
 NAME=fullscreen-avoider-ng
 DESCRIPTION=GNOME Shell extension: moves the top panel, hot corner and notifications to another monitor of your choice while the primary monitor shows a fullscreen window
-VERSION=1.0.1
+VERSION=1.0.2
 AUTHOR=derlocke-ng
 HOMEPAGE=https://github.com/derlocke-ng/fullscreen-avoider-ng
 LICENSE=GPL-3.0-or-later

@@ -25,16 +25,12 @@ export default class FullscreenAvoider extends Extension {
         // fullscreen. With the panel on another monitor, it should ask about
         // that one: for the time of the call, the panel's monitor stands in
         // for the primary one.
-        const ext = this;
-        this._origUpdateState = MT._updateState;
-        MT._updateState = function (...args) {
-            return ext._asPanelMonitor(() => ext._origUpdateState.apply(this, args));
-        };
+        this._patch(MT, '_updateState', original => this._asPanelMonitor(original));
 
         // Dragging a maximized window down from the panel only looks at
         // windows on the primary monitor; look at the panel's monitor.
-        this._origDraggable = Main.panel._getDraggableWindowForPosition;
-        Main.panel._getDraggableWindowForPosition = stageX => this._draggableWindow(stageX);
+        this._patch(Main.panel, '_getDraggableWindowForPosition',
+            (original, stageX) => this._draggableWindow(stageX));
 
         this._fullscreenId = global.display.connect('in-fullscreen-changed', () => this._update());
         // The shell puts the panel back on the primary monitor when monitors
@@ -57,23 +53,82 @@ export default class FullscreenAvoider extends Extension {
         LM.disconnect(this._monitorsId);
         this._settings.disconnect(this._settingsId);
 
-        Main.messageTray._updateState = this._origUpdateState;
-        Main.panel._getDraggableWindowForPosition = this._origDraggable;
+        this._unpatch();
 
         // Everything back where the shell keeps it
-        if (this._constraint)
-            this._constraint.primary = true;
+        this._placeBanners(-1);
         LM._updateBoxes();
         LM._updateHotCorners();
         LM._updateVisibility();
 
         this._settings = null;
         this._constraint = null;
-        this._origUpdateState = null;
-        this._origDraggable = null;
         this._fullscreenId = 0;
         this._monitorsId = 0;
         this._settingsId = 0;
+    }
+
+    // Put `replacement(original, ...args)` in front of object[name].
+    //
+    // Another extension may have wrapped the same method before us, or wrap it
+    // after us. Before: its function is our original. After: its wrapper calls
+    // ours, and putting the original back on disable would throw it out. So the
+    // original goes back only while our wrapper is the one in place; otherwise
+    // ours stays in the chain and only passes calls on, until we are enabled
+    // again.
+    _patch(object, name, replacement) {
+        this._patches ??= [];
+        const left = this._patches.find(p => p.object === object && p.name === name);
+        if (left) {
+            left.replacement = replacement;
+            return;
+        }
+        const patch = {
+            object, name, replacement,
+            own: Object.hasOwn(object, name),
+            original: object[name],
+        };
+        patch.wrapper = function (...args) {
+            const original = () => patch.original.apply(this, args);
+            return patch.replacement ? patch.replacement(original, ...args) : original();
+        };
+        object[name] = patch.wrapper;
+        this._patches.push(patch);
+    }
+
+    _unpatch() {
+        this._patches = (this._patches ?? []).filter(patch => {
+            patch.replacement = null;
+            if (patch.object[patch.name] !== patch.wrapper)
+                return true;
+            if (patch.own)
+                patch.object[patch.name] = patch.original;
+            else
+                delete patch.object[patch.name];    // it was the class's method
+            return false;
+        });
+    }
+
+    // Banners on this monitor; -1: where they were before we moved them. That
+    // need not be the primary monitor, another extension may have set it.
+    _placeBanners(index) {
+        const constraint = this._constraint;
+        if (!constraint)
+            return;
+        if (index >= 0) {
+            this._bannersBefore ??= {primary: constraint.primary, index: constraint.index};
+            constraint.index = index;
+            this._bannersIndex = index;
+        } else if (this._bannersBefore) {
+            // moved by somebody else since: theirs to keep
+            if (!constraint.primary && constraint.index === this._bannersIndex) {
+                if (this._bannersBefore.primary)
+                    constraint.primary = true;
+                else
+                    constraint.index = this._bannersBefore.index;
+            }
+            this._bannersBefore = null;
+        }
     }
 
     // The monitor the panel belongs on now: the primary one unless it is in
@@ -126,12 +181,7 @@ export default class FullscreenAvoider extends Extension {
             LM._updateHotCorners();
         }
 
-        if (this._constraint) {
-            if (moved && this._settings.get_boolean('move-notifications'))
-                this._constraint.index = monitor.index;
-            else
-                this._constraint.primary = true;
-        }
+        this._placeBanners(moved && this._settings.get_boolean('move-notifications') ? monitor.index : -1);
     }
 
     _panelMonitor() {
