@@ -114,11 +114,40 @@ gnome-extensions enable "$UUID"; settle 2
 expect "enabled during fullscreen: moved again" "2 2 02"
 kill "$f0"; settle
 expect "fullscreen ends: back on the primary monitor" "0 p 0"
-[[ "$(ev "TMain.messageTray._updateState.toString().includes('_asPanelMonitor')")" == true ]] &&
+[[ "$(ev "Object.hasOwn(TMain.messageTray, '_updateState')")" == true ]] &&
     ok "the tray asks about the panel's monitor while enabled" || bad "the tray wrapper is not in place"
 gnome-extensions disable "$UUID"; settle 2
-[[ "$(ev "TMain.messageTray._updateState.toString().includes('_asPanelMonitor')")" == false ]] &&
-    ok "disable puts the tray's own function back" || bad "disable left the tray wrapper"
+[[ "$(ev "Object.hasOwn(TMain.messageTray, '_updateState') || Object.hasOwn(TMain.panel, '_getDraggableWindowForPosition')")" == false ]] &&
+    ok "disable leaves the shell's own methods, as it found them" || bad "disable left a function on the tray or the panel"
+
+# ── next to other extensions ────────────────────────────────────────────────
+# one that wraps the tray's method AFTER us, and one that keeps banners on
+# monitor 2
+gnome-extensions enable "$UUID"; settle 2
+ev "(() => { const MT = TMain.messageTray; const prev = MT._updateState; globalThis.tOther = 0;
+    globalThis.tWrap = function (...a) { globalThis.tOther++; return prev.apply(this, a); }; MT._updateState = globalThis.tWrap; return 1; })()" >/dev/null
+gnome-extensions disable "$UUID"; settle 2
+[[ "$(ev "TMain.messageTray._updateState === globalThis.tWrap")" == true ]] &&
+    ok "disable keeps the wrapper another extension put over ours" || bad "disable threw out another extension's wrapper"
+[[ "$(ev "(() => { const n = globalThis.tOther; TMain.messageTray._updateState(); return globalThis.tOther > n; })()")" == true ]] &&
+    ok "and it still works, with ours passing calls on" || bad "the wrapper over ours is broken after disable"
+for _ in 1 2 3; do gnome-extensions enable "$UUID"; settle 1; gnome-extensions disable "$UUID"; settle 1; done
+[[ "$(ev "TMain.messageTray._updateState === globalThis.tWrap")" == true ]] &&
+    ok "enabled and disabled three times: nothing piles up" || bad "repeated enabling changed the chain"
+
+ev "(() => { TMain.messageTray.get_constraints().find(k => 'primary' in k && 'index' in k).index = 2; return 1; })()" >/dev/null
+gnome-extensions enable "$UUID"; settle 2
+expect "banners another extension keeps on monitor 2 stay there" "0 2 0"
+f0=$(fullscreen 0); settle 4
+expect "fullscreen: they move with the panel" "2 2 02"
+gsettings reset org.gnome.shell.extensions.fullscreen-avoider-ng target-monitor; settle 2
+expect "to monitor 1" "1 1 01"
+f1=$(fullscreen 1); f2=$(fullscreen 2); settle 5
+expect "all monitors in fullscreen: the panel is back on the primary one, banners on 2" "0 2 0"
+kill "$f1" "$f2" "$f0"; settle 4
+expect "and after it" "0 2 0"
+gnome-extensions disable "$UUID"; settle 2
+expect "disabled: still on 2" "0 2 0"
 
 if grep -q 'JS ERROR' "$WORK/shell.log"; then
     bad "JS errors in the shell log:"; grep -A4 'JS ERROR' "$WORK/shell.log" | head -30

@@ -3,6 +3,19 @@
 Releases of Fullscreen Avoider NG. The newest is on top; its heading is the
 version in kiwi.manifest and metadata.json (`version-name`).
 
+## 1.0.2 — unreleased
+
+- **Gets along with other extensions.** Disabling this extension threw out
+  what an extension enabled after it had put on the message tray or the panel.
+  It now takes back only its own functions, and only what it had moved.
+- **Banners go back to where they were.** They were always put on the primary
+  monitor, also when another extension keeps them elsewhere, and even while
+  nothing was in fullscreen.
+- **Preferences:** the list of monitors follows when one is plugged in or out
+  while the dialog is open. A chosen monitor that is not connected says that
+  Automatic is used.
+- Releases are checked against the key list of the main branch.
+
 ## 1.0.1 — 2026-11-22
 
 - **A fitting icon.** kiwi showed the kiwi-icons "monitor" glyph, which is a

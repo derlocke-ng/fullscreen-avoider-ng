@@ -35,9 +35,8 @@ export default class FullscreenAvoiderPreferences extends ExtensionPreferences {
 
     // "Move To": Automatic, then every connected monitor by name, and the
     // saved one when it is not connected now, so the choice is not lost.
-    _monitorRow(settings) {
+    _choices(monitors, saved) {
         const choices = [['', _('Automatic'), _('the first monitor not in fullscreen')]];
-        const monitors = Gdk.Display.get_default()?.get_monitors();
         for (let i = 0; i < (monitors?.get_n_items() ?? 0); i++) {
             const monitor = monitors.get_item(i);
             const connector = monitor.get_connector();
@@ -47,21 +46,36 @@ export default class FullscreenAvoiderPreferences extends ExtensionPreferences {
             const name = monitor.get_description() || monitor.get_model() || connector;
             choices.push([connector, name, `${connector}, ${width} × ${height}`]);
         }
-        const saved = settings.get_string('target-monitor');
         if (saved && !choices.some(([c]) => c === saved))
-            choices.push([saved, saved, _('not connected now')]);
+            choices.push([saved, saved, _('not connected, Automatic is used')]);
+        return choices;
+    }
 
+    _monitorRow(settings) {
+        const monitors = Gdk.Display.get_default()?.get_monitors();
         const row = new Adw.ComboRow({
             title: _('Move To'),
             subtitle: _('when it is not in fullscreen itself; otherwise the first free monitor'),
-            model: Gtk.StringList.new(choices.map(([, name, detail]) => `${name} (${detail})`)),
         });
-        row.set_selected(Math.max(0, choices.findIndex(([c]) => c === saved)));
+        let choices = [];
+        let filling = false;
+        const fill = () => {
+            const saved = settings.get_string('target-monitor');
+            choices = this._choices(monitors, saved);
+            filling = true;     // a new list moves the selection; that is no choice
+            row.model = Gtk.StringList.new(choices.map(([, name, detail]) => `${name} (${detail})`));
+            row.set_selected(Math.max(0, choices.findIndex(([c]) => c === saved)));
+            filling = false;
+        };
         row.connect('notify::selected', () => {
             const choice = choices[row.get_selected()];
-            if (choice)
+            if (choice && !filling)
                 settings.set_string('target-monitor', choice[0]);
         });
+        fill();
+        // monitors plugged in or out while the dialog is open
+        const id = monitors?.connect('items-changed', fill);
+        row.connect('destroy', () => id && monitors.disconnect(id));
         return row;
     }
 }
