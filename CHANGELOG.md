@@ -3,7 +3,7 @@
 Releases of Fullscreen Avoider NG. The newest is on top; its heading is the
 version in kiwi.manifest and metadata.json (`version-name`).
 
-## 1.0.3 — unreleased
+## 1.0.3 — 2026-12-22
 
 - **Pictures** in Kiwi Apps, on the app's page.
 
