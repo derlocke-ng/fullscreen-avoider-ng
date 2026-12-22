@@ -3,7 +3,7 @@
 Releases of Fullscreen Avoider NG. The newest is on top; its heading is the
 version in kiwi.manifest and metadata.json (`version-name`).
 
-## 1.0.2 — unreleased
+## 1.0.2 — 2026-12-22
 
 - **Gets along with other extensions.** Disabling this extension threw out
   what an extension enabled after it had put on the message tray or the panel.
