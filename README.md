@@ -17,6 +17,8 @@ catalogs.
 - Runs on: GNOME Shell 45 to 51, on Wayland and X11 (tested on 49, 50 and 51)
 - License: GPL-3.0-or-later
 
+![Two monitors: a video fills the left one, the top panel is on the right one](docs/images/fullscreen-avoider-panel.png)
+
 ## Install
 
 ```bash
